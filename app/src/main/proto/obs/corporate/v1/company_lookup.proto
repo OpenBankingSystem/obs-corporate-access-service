@@ -1,0 +1,16 @@
+syntax = "proto3";
+package obs.corporate.v1;
+option java_package = "ua.obs.access.corporatewire.v1";
+option java_multiple_files = true;
+// Minimal consumer snapshot. Numbers mirror CorporateClientService.ReadClient.
+service CorporateClientService { rpc ReadClient(ReadClientRequest) returns (CorporateClient); }
+message ReadClientRequest { string client_id = 1; }
+message CorporateClient { string client_id = 1; ClientDetails details = 2; ClientState state = 3; int64 revision = 4; }
+message ClientDetails { string legal_name = 2; }
+enum ClientState {
+  CLIENT_STATE_UNSPECIFIED = 0;
+  CLIENT_STATE_PENDING = 1;
+  CLIENT_STATE_ACTIVE = 2;
+  CLIENT_STATE_SUSPENDED = 3;
+  CLIENT_STATE_CLOSED = 4;
+}

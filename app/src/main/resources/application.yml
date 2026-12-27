@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: obs-corporate-access-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${ACCESS_DB_URL}
+    username: ${ACCESS_DB_USERNAME}
+    password: ${ACCESS_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: corporate_access
+  flyway:
+    schemas: corporate_access
+    default-schema: corporate_access
+  grpc:
+    server:
+      port: ${ACCESS_GRPC_PORT:9094}
+      max-inbound-message-size: 64KB
+      reflection:
+        enabled: false
+      ssl:
+        enabled: true
+        bundle: access-server
+        client-auth: REQUIRE
+    client:
+      channels:
+        auth:
+          address: ${ACCESS_AUTH_ADDRESS:obs-auth-service:9090}
+          ssl:
+            enabled: true
+            bundle: access-client
+        corporate:
+          address: ${ACCESS_CORPORATE_ADDRESS:obs-corporate-service:9090}
+          ssl:
+            enabled: true
+            bundle: access-client
+  kafka:
+    bootstrap-servers: ${ACCESS_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    properties:
+      ssl.protocol: TLSv1.3
+      ssl.enabled.protocols: TLSv1.3
+      security.protocol: ${ACCESS_KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+  ssl:
+    bundle:
+      pem:
+        access-server:
+          options:
+            enabled-protocols: TLSv1.3
+          keystore:
+            certificate: ${ACCESS_TLS_CERTIFICATE}
+            private-key: ${ACCESS_TLS_PRIVATE_KEY}
+          truststore:
+            certificate: ${ACCESS_TLS_CA}
+        access-client:
+          options:
+            enabled-protocols: TLSv1.3
+          keystore:
+            certificate: ${ACCESS_TLS_CERTIFICATE}
+            private-key: ${ACCESS_TLS_PRIVATE_KEY}
+          truststore:
+            certificate: ${ACCESS_TLS_CA}
+server:
+  port: ${ACCESS_HTTP_PORT:8084}
+  shutdown: graceful
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+access:
+  kafka-caller: ${ACCESS_KAFKA_CALLER:spiffe://obs.internal/onboarding}
+  cursor-key: ${ACCESS_CURSOR_KEY}
+  workloads:
+    auth-callers: ${ACCESS_AUTH_CALLERS:}
+    resource-callers: ${ACCESS_RESOURCE_CALLERS:}
+    # Resource services that show all companies of the signed-in person together.
+    profile-readers: ${ACCESS_PROFILE_READERS:}
+    administrators: ${ACCESS_ADMINISTRATORS:}
+    # CompanyMemberService callers: the company web/mobile backends passing the actor from a validated token.
+    member-managers: ${ACCESS_MEMBER_MANAGERS:}
+obs:
+  audit:
+    schema: corporate_access
+    relay-enabled: ${ACCESS_AUDIT_RELAY_ENABLED:true}
+    poll-interval-ms: ${ACCESS_AUDIT_POLL_DELAY_MS:1000}
+    batch-size: ${ACCESS_AUDIT_BATCH_SIZE:100}
+  messaging:
+    enabled: ${ACCESS_KAFKA_ENABLED:false}
+    service: access
+    schema: corporate_access
+    keys:
+      access: ${ACCESS_ONBOARDING_KEY:}

@@ -1,0 +1,355 @@
+syntax = "proto3";
+
+package obs.access.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "ua.obs.access.api.v1";
+option java_multiple_files = true;
+option java_outer_classname = "ProfileAccessProtocol";
+
+service CorporateProfileAccessService {
+  rpc ListAccessibleProfiles(ListAccessibleProfilesRequest) returns (ListAccessibleProfilesResponse);
+  rpc ResolveProfileAccess(ResolveProfileAccessRequest) returns (ResolveProfileAccessResponse);
+  // Resource services call this before protected business operations.
+  rpc CheckProfilePermission(CheckProfilePermissionRequest) returns (CheckProfilePermissionResponse);
+  // The person's own permission table at company scope: every catalogue pair, granted or not.
+  rpc ListEffectivePermissions(ListEffectivePermissionsRequest) returns (ListEffectivePermissionsResponse);
+}
+
+message ListEffectivePermissionsRequest {
+  // Taken from a validated token, as for CheckProfilePermission.
+  string user_id = 1;
+  string profile_id = 2;
+  string legal_entity_id = 3;
+}
+
+message EffectivePermission {
+  string feature_code = 1;
+  string action = 2;
+  bool granted = 3;
+}
+
+message ListEffectivePermissionsResponse {
+  // False for a missing, foreign, inactive or on-vacation membership; then no permissions are listed.
+  bool allowed = 1;
+  repeated EffectivePermission permissions = 2;
+  google.protobuf.Timestamp evaluated_at = 3;
+  string policy_revision = 4;
+}
+
+message ListAccessibleProfilesRequest {
+  string user_id = 1;
+  // Default 50, maximum 100. Invalid bounds return INVALID_ARGUMENT.
+  int32 page_size = 2;
+  // Opaque cursor bound to the user and query; a cursor is not authorization.
+  string page_token = 3;
+}
+
+message ListAccessibleProfilesResponse {
+  repeated AccessibleProfile profiles = 1;
+  string next_page_token = 2;
+}
+
+message AccessibleProfile {
+  string profile_id = 1;
+  string legal_entity_id = 2;
+  string legal_entity_display_name = 3;
+  string position_display_name = 4;
+}
+
+message ResolveProfileAccessRequest {
+  string user_id = 1;
+  string profile_id = 2;
+}
+
+message ResolveProfileAccessResponse {
+  // Missing, foreign and inactive profiles return allowed=false without entity details.
+  bool allowed = 1;
+  // Populated only when allowed=true. Auth must check echoed user/profile IDs.
+  string user_id = 2;
+  string profile_id = 3;
+  string legal_entity_id = 4;
+  google.protobuf.Timestamp evaluated_at = 5;
+  // Opaque version for audit, not permission to use stale decisions.
+  string policy_revision = 6;
+}
+
+message CheckProfilePermissionRequest {
+  // Taken from a validated token, never directly trusted from a request body.
+  string user_id = 1;
+  string profile_id = 2;
+  string legal_entity_id = 3;
+  // Versioned business feature identifier, e.g. PAYMENTS_CREATE.
+  string feature_code = 4;
+  string action = 5;
+  // Both are required for resource-scoped permissions; omit both for entity scope.
+  string resource_type = 6;
+  string resource_id = 7;
+}
+
+message CheckProfilePermissionResponse {
+  // Defaults to deny. Includes membership, entity status and feature entitlement.
+  // Release/Ops toggles and operation-specific checks remain additional gates.
+  bool allowed = 1;
+  google.protobuf.Timestamp evaluated_at = 2;
+  string policy_revision = 3;
+}
+
+// Trusted bank/onboarding workflows only; callers must authorize the human actor.
+service AccessAdministrationService {
+  rpc GrantMembership(GrantMembershipRequest) returns (AccessMembership);
+  rpc ReplaceMembership(ReplaceMembershipRequest) returns (AccessMembership);
+  rpc GetMembership(GetMembershipRequest) returns (AccessMembership);
+  rpc ListMemberships(ListMembershipsRequest) returns (ListMembershipsResponse);
+  rpc RegisterRole(RegisterRoleRequest) returns (AccessRole);
+  rpc ReplaceRole(ReplaceRoleRequest) returns (AccessRole);
+  rpc GetRole(GetRoleRequest) returns (AccessRole);
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  rpc ListPermissionDefinitions(ListPermissionDefinitionsRequest) returns (ListPermissionDefinitionsResponse);
+}
+
+// Role definitions contain company-scoped grants; DENY remains a membership override.
+message RolePermission {
+  string feature_code = 1;
+  string action = 2;
+}
+message AccessRole {
+  string legal_entity_id = 1;
+  // Uppercase code, at most 64 characters, unique within the company.
+  string name = 2;
+  repeated RolePermission permissions = 3;
+  int64 revision = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+message RegisterRoleRequest {
+  string idempotency_key = 1;
+  string legal_entity_id = 2;
+  string name = 3;
+  // Exact supported feature/action pairs, with no wildcard or resource scope.
+  repeated RolePermission permissions = 4;
+}
+message ReplaceRoleRequest {
+  string idempotency_key = 1;
+  string legal_entity_id = 2;
+  string name = 3;
+  int64 expected_revision = 4;
+  // Full replacement; an empty list removes all grants from the role.
+  repeated RolePermission permissions = 5;
+}
+message GetRoleRequest {
+  string legal_entity_id = 1;
+  string name = 2;
+}
+message ListRolesRequest {
+  string legal_entity_id = 1;
+  // Default 50, maximum 100. Invalid bounds return INVALID_ARGUMENT.
+  int32 page_size = 2;
+  // Last role name from the prior page in lexical order; not authorization.
+  string page_token = 3;
+}
+message ListRolesResponse {
+  repeated AccessRole roles = 1;
+  string next_page_token = 2;
+}
+message ListPermissionDefinitionsRequest { }
+message ListPermissionDefinitionsResponse {
+  repeated RolePermission permissions = 1;
+}
+
+message PermissionRule {
+  string feature_code = 1;
+  string action = 2;
+  PermissionEffect effect = 3;
+  // Both empty for entity scope, or both populated for an exact resource scope.
+  string resource_type = 4;
+  string resource_id = 5;
+}
+enum PermissionEffect {
+  PERMISSION_EFFECT_UNSPECIFIED = 0;
+  PERMISSION_EFFECT_ALLOW = 1;
+  PERMISSION_EFFECT_DENY = 2;
+}
+enum MembershipStatus {
+  MEMBERSHIP_STATUS_UNSPECIFIED = 0;
+  MEMBERSHIP_STATUS_ACTIVE = 1;
+  MEMBERSHIP_STATUS_BLOCKED = 2;
+  // Permanent ban: the person can never join this company again.
+  MEMBERSHIP_STATUS_REVOKED = 3;
+  // Dismissed: this profile is closed, but the person may be added to the company again under a new profile_id.
+  MEMBERSHIP_STATUS_DISMISSED = 4;
+}
+// While now is in [from, until) the membership grants no access; access returns by itself at until.
+message MemberVacation {
+  google.protobuf.Timestamp from = 1;
+  google.protobuf.Timestamp until = 2;
+}
+message MembershipPolicy {
+  // Names of persisted role definitions in this membership's company.
+  repeated string roles = 1;
+  repeated PermissionRule overrides = 2;
+  google.protobuf.Timestamp valid_from = 3;
+  google.protobuf.Timestamp valid_until = 4;
+  string position_display_name = 5;
+}
+message GrantMembershipRequest {
+  string idempotency_key = 1;
+  string user_id = 2;
+  string legal_entity_id = 3;
+  MembershipPolicy policy = 4;
+}
+message ReplaceMembershipRequest {
+  string idempotency_key = 1;
+  string profile_id = 2;
+  int64 expected_revision = 3;
+  MembershipStatus status = 4;
+  MembershipPolicy policy = 5;
+}
+message GetMembershipRequest { string profile_id = 1; }
+message AccessMembership {
+  string profile_id = 1;
+  string user_id = 2;
+  string legal_entity_id = 3;
+  MembershipStatus status = 4;
+  MembershipPolicy policy = 5;
+  int64 revision = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+  // Absent when no vacation is scheduled.
+  MemberVacation vacation = 9;
+}
+
+// Administrative inspection includes inactive, blocked and revoked memberships.
+message ListMembershipsRequest {
+  // At least one filter is mandatory; when both are given they are combined with AND.
+  string user_id = 1;
+  string legal_entity_id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+message ListMembershipsResponse {
+  repeated AccessMembership memberships = 1;
+  string next_page_token = 2;
+}
+
+// A corporate user manages other people of their own company. The caller is a trusted workload (the company web or
+// mobile backend) that took the actor from a validated corporate-context token, exactly as for CheckProfilePermission.
+// Access checks the actor's MEMBERS_* permission and delegation limits in the same transaction as the change:
+// nobody manages themselves, and nobody manages or grants more than they hold at company scope.
+service CompanyMemberService {
+  // MEMBERS_READ/READ. Every status, including dismissed and banned people.
+  rpc ListCompanyMembers(ListCompanyMembersRequest) returns (ListCompanyMembersResponse);
+  // MEMBERS_ADD/CREATE. A dismissed person gets a new profile; a banned one cannot be added.
+  rpc AddMember(AddMemberRequest) returns (CompanyMember);
+  // MEMBERS_EDIT/UPDATE: the colleague's card, such as the position. It grants nothing, so the delegation limit does
+  // not apply: an otherwise plain VIEWER holding MEMBERS_EDIT may edit anyone's card except their own.
+  rpc EditMember(EditMemberRequest) returns (CompanyMember);
+  // MEMBERS_UPDATE/UPDATE: the roles.
+  rpc UpdateMemberRoles(UpdateMemberRolesRequest) returns (CompanyMember);
+  // MEMBERS_PERMISSIONS/MANAGE: the colleague's individual ALLOW/DENY exceptions, including per account. Only within the
+  // actor's own rights; the bank administration sets them too, through ReplaceMembership.
+  rpc ReplaceMemberPermissions(ReplaceMemberPermissionsRequest) returns (CompanyMember);
+  // MEMBERS_BLOCK, MEMBERS_UNBLOCK, MEMBERS_BAN or MEMBERS_DISMISS, all with action MANAGE.
+  rpc ChangeMemberStatus(ChangeMemberStatusRequest) returns (CompanyMember);
+  // MEMBERS_VACATION/MANAGE: schedule or end a vacation.
+  rpc SetMemberVacation(SetMemberVacationRequest) returns (CompanyMember);
+}
+
+// The corporate user acting, from a validated token; never from a client-controlled body.
+message MemberActor {
+  string user_id = 1;
+  string profile_id = 2;
+  string legal_entity_id = 3;
+}
+
+// What a company manager may see about a colleague, including individual exceptions on the company's own resources.
+message CompanyMember {
+  string profile_id = 1;
+  string user_id = 2;
+  string legal_entity_id = 3;
+  MembershipStatus status = 4;
+  repeated string roles = 5;
+  string position_display_name = 6;
+  MemberVacation vacation = 7;
+  int64 revision = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+  repeated PermissionRule overrides = 11;
+}
+
+message ListCompanyMembersRequest {
+  MemberActor actor = 1;
+  // Default 50, maximum 100.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+message ListCompanyMembersResponse {
+  repeated CompanyMember members = 1;
+  string next_page_token = 2;
+}
+
+message AddMemberRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  // Existing Auth user ID of the person to add.
+  string user_id = 3;
+  repeated string roles = 4;
+  string position_display_name = 5;
+}
+
+message EditMemberRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  string profile_id = 3;
+  int64 expected_revision = 4;
+  // Up to 255 characters; empty clears it.
+  string position_display_name = 5;
+}
+
+message UpdateMemberRolesRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  string profile_id = 3;
+  int64 expected_revision = 4;
+  // Full replacement of the role names.
+  repeated string roles = 5;
+}
+
+message ReplaceMemberPermissionsRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  string profile_id = 3;
+  int64 expected_revision = 4;
+  // Full replacement of the colleague's exceptions; roles, position and validity stay.
+  repeated PermissionRule overrides = 5;
+}
+
+enum MemberStatusChange {
+  MEMBER_STATUS_CHANGE_UNSPECIFIED = 0;
+  // ACTIVE to BLOCKED until unblocked.
+  MEMBER_STATUS_CHANGE_BLOCK = 1;
+  // BLOCKED to ACTIVE.
+  MEMBER_STATUS_CHANGE_UNBLOCK = 2;
+  // To REVOKED: a permanent ban.
+  MEMBER_STATUS_CHANGE_BAN = 3;
+  // To DISMISSED: the person may be added again later.
+  MEMBER_STATUS_CHANGE_DISMISS = 4;
+}
+
+message ChangeMemberStatusRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  string profile_id = 3;
+  int64 expected_revision = 4;
+  MemberStatusChange change = 5;
+}
+
+message SetMemberVacationRequest {
+  string idempotency_key = 1;
+  MemberActor actor = 2;
+  string profile_id = 3;
+  int64 expected_revision = 4;
+  // from may already have passed; until must be in the future. Omit to end the vacation now.
+  MemberVacation vacation = 5;
+}
