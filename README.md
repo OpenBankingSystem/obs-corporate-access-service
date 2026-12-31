@@ -1,6 +1,6 @@
 # OBS Corporate Access Service
 
-Java 25, Spring Boot 4.0.8, Spring Data JPA, Spring Security, PostgreSQL 18, Spring gRPC.
+Java 25, Spring Boot 4.0.11, Spring Data JPA, Spring Security, PostgreSQL 18, Spring gRPC.
 
 Сервіс зберігає корпоративні профілі користувачів: членство `userId + legalEntityId`, статус, строки дії, ролі й точні дозволи. Профіль має власний UUID v7 `profileId`. Auth володіє ідентичністю й сесіями, Corporate — даними компанії, User Profile — персональними реквізитами та налаштуваннями. Прямих читань чужих схем немає.
 
@@ -143,7 +143,7 @@ bash scripts/verify.sh
 
 ```bash
 docker compose up -d
-java -jar app/target/obs-corporate-access-app-0.1.0-SNAPSHOT.jar
+SPRING_PROFILES_ACTIVE=dev java -jar app/target/obs-corporate-access-app-0.1.0-SNAPSHOT.jar
 ```
 
 Compose запускає тільки PostgreSQL на `127.0.0.1:5436`, база й користувач `obs_access`, пароль `local-access-only` призначений лише локальному оточенню. Перед запуском задайте змінні:

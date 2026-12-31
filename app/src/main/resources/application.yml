@@ -1,3 +1,9 @@
+# Workload certificate for Kafka. KafkaTransportPolicy in obs-tls refuses a plaintext broker outside dev, test and local.
+kafka:
+  identity:
+    certificate: ${ACCESS_TLS_CERTIFICATE:}
+    private-key: ${ACCESS_TLS_PRIVATE_KEY:}
+    ca: ${ACCESS_TLS_CA:}
 spring:
   application:
     name: obs-corporate-access-service
@@ -48,7 +54,7 @@ spring:
     properties:
       ssl.protocol: TLSv1.3
       ssl.enabled.protocols: TLSv1.3
-      security.protocol: ${ACCESS_KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      security.protocol: ${ACCESS_KAFKA_SECURITY_PROTOCOL:${kafka.transport.default-protocol}}
   ssl:
     bundle:
       pem:
